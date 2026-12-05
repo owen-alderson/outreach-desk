@@ -67,7 +67,7 @@ def test_cli_flags():
 
 def test_load_env_does_not_override(tmp_path, monkeypatch):
     env = tmp_path / ".env"
-    env.write_text('# comment\nSMTP_HOST="smtp.x.com"\nSMTP_USER=already\n\nBROKEN LINE\n')
+    env.write_text('# comment\nSMTP_HOST="smtp.x.com"\nSMTP_USER=already\n\nBROKEN LINE\n', encoding="utf-8")
     monkeypatch.setenv("SMTP_USER", "kept")
     monkeypatch.delenv("SMTP_HOST", raising=False)
     load_env(env)
