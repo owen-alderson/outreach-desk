@@ -161,6 +161,12 @@ def test_lead_fit_keeps_a_spread_out_answer():
     assert fit == pytest.approx(0.4) and seniority == "senior"
 
 
+def test_lead_fit_keeps_an_answer_whose_probabilities_add_up_to_more_than_one():
+    d = adapter_decider(fit=levels(0, 0, 1, 1), seniority={**dict.fromkeys(SENIORITY, 0.0), "senior": 1.0, "executive": 1.0})
+    fit, seniority, _ = d.lead_fit(CONTACT, CAMPAIGN)
+    assert fit == pytest.approx(2.5 / 3) and seniority in ("senior", "executive")
+
+
 def test_lead_fit_uses_target_or_goal():
     d = decider()
     d.lead_fit(CONTACT, Campaign(name="c", goal="Book a call", sender_name="s"))
