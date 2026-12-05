@@ -109,13 +109,13 @@ def _answers(response) -> dict:
     """Flatten an SDK SystemOneResponse into plain JSON-able values.
 
     A Choice or Score the model gave no probability at all (every option 0, which Claude Haiku does) still
-    comes back from system-one-adapter as the first option or the middle level; its debug output records
-    the missing mass as a probability error of 1. Those answers become None.
+    comes back from system-one-adapter as the first option or the middle level. The adapter keeps the raw
+    values of answers that didn't sum to 1 in its debug output; when they are all 0, the answer becomes None.
     """
-    errors = (getattr(response, "debug", None) or {}).get("probability_errors") or {}  # adapter only, not Jev
+    raw = (getattr(response, "debug", None) or {}).get("original_probabilities") or {}  # adapter only, not Jev
     out = {}
     for name, a in response.answers.items():
-        unanswered = errors.get(name, 0) >= 1
+        unanswered = name in raw and not any(raw[name].values())
         if a.type == "noul":
             out[name] = {"p": a.noul}
         elif a.type == "choice":
