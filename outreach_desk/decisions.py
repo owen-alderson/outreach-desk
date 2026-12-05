@@ -46,6 +46,7 @@ GUARD_REASONS = {
     "invented_fact": "Says something about the recipient that isn't in their facts",
     "unclear_ask": "The ask is unclear or there's more than one",
     "tone": "Tone doesn't fit",
+    "tone_unchecked": "The tone check gave no answer",
 }
 
 FIT_QUESTIONS = {
@@ -162,11 +163,15 @@ class Decider:
         for key in ("cliche", "invented_fact", "unclear_ask"):
             if a[key]["p"] >= FLAG_AT:
                 flags.append(f"{GUARD_REASONS[key]} ({a[key]['p']:.0%})")
-        if a["tone"]["score"] < 1:
+        if not a["tone"]["confidence"]:  # no preference between levels: the score is a placeholder
+            flags.append(GUARD_REASONS["tone_unchecked"])
+        elif a["tone"]["score"] < 1:
             flags.append(GUARD_REASONS["tone"])
         return GuardResult(flags, verdict)
 
-    def lead_fit(self, contact, campaign) -> tuple[float, str, Verdict]:
+    def lead_fit(self, contact, campaign) -> tuple[float | None, str, Verdict]:
+        """Fit 0-1 and seniority. An answer with zero confidence (the model preferred no option, or gave
+        every option zero) comes back from the adapter as the first or middle option, so it is dropped."""
         verdict = self.ask(
             {
                 "campaign_target": campaign.target or campaign.goal,
@@ -175,8 +180,9 @@ class Decider:
             },
             FIT_QUESTIONS,
         )
-        fit = verdict.answers["fit"]
-        return fit["score"] / fit["max"], verdict.answers["seniority"]["choice"], verdict
+        fit, seniority = verdict.answers["fit"], verdict.answers["seniority"]
+        return (fit["score"] / fit["max"] if fit["confidence"] else None,
+                seniority["choice"] if seniority["confidence"] else "unknown", verdict)
 
     def triage(self, reply_text: str, our_email: str = "") -> tuple[str, float, Verdict]:
         verdict = self.ask({"our_email": our_email, "their_reply": reply_text}, TRIAGE_QUESTIONS)
