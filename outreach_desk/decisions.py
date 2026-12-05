@@ -106,15 +106,23 @@ def banned_phrases(text: str) -> list[str]:
 
 
 def _answers(response) -> dict:
-    """Flatten an SDK SystemOneResponse into plain JSON-able values."""
+    """Flatten an SDK SystemOneResponse into plain JSON-able values.
+
+    A Choice or Score the model gave no probability at all (every option 0, which Claude Haiku does) still
+    comes back from system-one-adapter as the first option or the middle level; its debug output records
+    the missing mass as a probability error of 1. Those answers become None.
+    """
+    errors = (getattr(response, "debug", None) or {}).get("probability_errors") or {}  # adapter only, not Jev
     out = {}
     for name, a in response.answers.items():
+        unanswered = errors.get(name, 0) >= 1
         if a.type == "noul":
             out[name] = {"p": a.noul}
         elif a.type == "choice":
-            out[name] = {"choice": a.choice, "confidence": a.confidence}
+            out[name] = {"choice": None if unanswered else a.choice, "confidence": 0.0 if unanswered else a.confidence}
         else:
-            out[name] = {"score": a.score, "max": max(a.legend), "confidence": a.confidence}
+            out[name] = {"score": None if unanswered else a.score, "max": max(a.legend),
+                         "confidence": 0.0 if unanswered else a.confidence}
     return out
 
 
@@ -163,15 +171,13 @@ class Decider:
         for key in ("cliche", "invented_fact", "unclear_ask"):
             if a[key]["p"] >= FLAG_AT:
                 flags.append(f"{GUARD_REASONS[key]} ({a[key]['p']:.0%})")
-        if not a["tone"]["confidence"]:  # no preference between levels: the score is a placeholder
+        if a["tone"]["score"] is None:
             flags.append(GUARD_REASONS["tone_unchecked"])
         elif a["tone"]["score"] < 1:
             flags.append(GUARD_REASONS["tone"])
         return GuardResult(flags, verdict)
 
     def lead_fit(self, contact, campaign) -> tuple[float | None, str, Verdict]:
-        """Fit 0-1 and seniority. An answer with zero confidence (the model preferred no option, or gave
-        every option zero) comes back from the adapter as the first or middle option, so it is dropped."""
         verdict = self.ask(
             {
                 "campaign_target": campaign.target or campaign.goal,
@@ -181,10 +187,10 @@ class Decider:
             FIT_QUESTIONS,
         )
         fit, seniority = verdict.answers["fit"], verdict.answers["seniority"]
-        return (fit["score"] / fit["max"] if fit["confidence"] else None,
-                seniority["choice"] if seniority["confidence"] else "unknown", verdict)
+        return (None if fit["score"] is None else fit["score"] / fit["max"],
+                seniority["choice"] or "unknown", verdict)
 
-    def triage(self, reply_text: str, our_email: str = "") -> tuple[str, float, Verdict]:
+    def triage(self, reply_text: str, our_email: str = "") -> tuple[str | None, float, Verdict]:
         verdict = self.ask({"our_email": our_email, "their_reply": reply_text}, TRIAGE_QUESTIONS)
         label = verdict.answers["label"]
         return label["choice"], label["confidence"], verdict
