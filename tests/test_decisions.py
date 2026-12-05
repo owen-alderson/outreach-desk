@@ -76,6 +76,11 @@ def test_guard_flags_bad_tone():
     assert result.flags == ["Tone doesn't fit"]
 
 
+def test_guard_flags_a_tone_check_with_no_answer():
+    result = decider(answers={"tone": score(1.0, 3, confidence=0.0)}).guard(CLEAN, CONTACT, "Warm and direct")
+    assert result.flags == ["The tone check gave no answer"]
+
+
 def test_guard_catches_banned_phrase_deterministically():
     bad = Draft("Hi", "I hope this email finds you well. Let's touch base.")
     result = decider().guard(bad, CONTACT, "Professional")
@@ -105,6 +110,38 @@ def test_lead_fit_normalises_score():
     fit, seniority, verdict = decider(answers={"fit": score(2.0, 4), "seniority": choice("senior")}).lead_fit(CONTACT, camp)
     assert fit == pytest.approx(2 / 3)
     assert seniority == "senior"
+
+
+def test_lead_fit_drops_zero_confidence_answers():
+    camp = Campaign(name="c", goal="g", sender_name="s")
+    answers = {"fit": score(1.0, 4, confidence=0.0), "seniority": choice("student", 0.0)}
+    fit, seniority, _ = decider(answers=answers).lead_fit(CONTACT, camp)
+    assert (fit, seniority) == (None, "unknown")
+
+
+def test_lead_fit_on_an_all_zero_model_output_through_the_real_adapter():
+    """Claude Haiku can return every option at 0; the adapter then answers option #1 at confidence 0."""
+    import json
+
+    from system_one_adapter import SystemOneAdapterClient
+    from system_one_adapter.providers import ProviderResult
+
+    class AllZero:
+        model_name = "all-zero"
+
+        def request(self, messages, *, schema, structured):
+            answers = {"fit": dict.fromkeys(map(str, range(4)), 0.0),
+                       "seniority": dict.fromkeys(FIT_QUESTIONS["seniority"].criteria, 0.0)}
+            return ProviderResult(text=json.dumps({"answers": answers}), input_tokens=0, output_tokens=0)
+
+        def translate_error(self, error):
+            return error
+
+    client = SystemOneAdapterClient(structured_outputs=True, llm_answer_mode="probabilities",
+                                    normalize_probabilities=True, model=AllZero())
+    fit, seniority, verdict = Decider(client=client, backend="test").lead_fit(CONTACT, Campaign(name="c", goal="g", sender_name="s"))
+    assert verdict.answers["seniority"]["choice"] == "student"  # what the adapter says
+    assert (fit, seniority) == (None, "unknown")  # what we keep
 
 
 def test_lead_fit_uses_target_or_goal():
