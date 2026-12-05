@@ -70,6 +70,14 @@ def test_csv_import(client, session):
     assert session.exec(select(Contact)).one().role == "VP"
 
 
+def test_csv_import_with_extra_fields_skips_only_that_row(client, session):
+    # An unquoted comma in Facts gives a row more fields than the header; empty extras are harmless.
+    csv = "name,email,facts\nAda,ada@x.com,likes golf, tennis\nBo,bo@x.com,chess,,\n"
+    r = client.post("/contacts/import", files={"file": ("c.csv", csv.encode(), "text/csv")}, follow_redirects=False)
+    assert "Imported 1, skipped 1" in unquote(r.headers["location"])
+    assert session.exec(select(Contact)).one().facts == "chess"
+
+
 def test_stage_change(client, session):
     c = make_contact(session)
     assert client.post(f"/contacts/{c.id}/stage", data={"stage": "won"}).status_code == 204
