@@ -11,7 +11,7 @@ ping you on Slack.
 [![npm](https://img.shields.io/npm/v/n8n-nodes-outreach-desk?label=n8n%20node)](https://www.npmjs.com/package/n8n-nodes-outreach-desk)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
-![outreach-desk demo: review queue, guardrail flags, approval, pipeline, analytics](docs/demo.gif)
+![outreach-desk demo: review queue, guardrail flags, approval, pipeline, analytics](https://raw.githubusercontent.com/owen-alderson/outreach-desk/main/docs/demo.gif)
 
 <sub>Screenshots use fictional demo data.</sub>
 
@@ -72,7 +72,7 @@ POSTAL_ADDRESS=                     # required for sales mode (CAN-SPAM footer)
 ```
 
 Without SMTP settings you can still build contacts, campaigns and drafts; nothing will send.
-See [.env.example](.env.example) for every option.
+See [.env.example](https://github.com/owen-alderson/outreach-desk/blob/main/.env.example) for every option.
 
 <details>
 <summary>Docker / Docker Compose (with n8n)</summary>
@@ -88,7 +88,7 @@ The compose file reads `.env` if present and keeps data in named volumes.
 
 Jev is a *System One* model: you describe a decision as typed questions, and it answers each one
 with a probability or a label plus its confidence (TypeSafe quotes 70–500 ms per call). outreach-desk asks three
-sets of questions ([`decisions.py`](outreach_desk/decisions.py)):
+sets of questions ([`decisions.py`](https://github.com/owen-alderson/outreach-desk/blob/main/outreach_desk/decisions.py)):
 
 | Decision | Questions | What happens |
 |---|---|---|
@@ -104,7 +104,7 @@ how long it took, so you can compare.
 
 ## n8n
 
-[`n8n-nodes-outreach-desk`](n8n-node/) adds two nodes to n8n:
+[`n8n-nodes-outreach-desk`](https://github.com/owen-alderson/outreach-desk/tree/main/n8n-node) adds two nodes to n8n:
 
 - **Outreach Desk:** create, update or list contacts; enrol contacts in a campaign; list,
   approve (with edits) or reject drafts.
@@ -114,13 +114,13 @@ how long it took, so you can compare.
   rejects any request without a valid signature.
 
 Install it from **Settings → Community Nodes** in n8n. Ready-made workflows in
-[`n8n/workflows/`](n8n/workflows/):
+[`n8n/workflows/`](https://github.com/owen-alderson/outreach-desk/tree/main/n8n/workflows):
 
 | Template | Flow |
 |---|---|
-| [sheet-to-campaign](n8n/workflows/sheet-to-campaign.json) | New Google Sheet row → contact → campaign |
-| [hot-reply-to-slack](n8n/workflows/hot-reply-to-slack.json) | Interested / meeting / referral reply → Slack message |
-| [won-to-hubspot](n8n/workflows/won-to-hubspot.json) | Contact moved to *won* → HubSpot contact |
+| [sheet-to-campaign](https://github.com/owen-alderson/outreach-desk/blob/main/n8n/workflows/sheet-to-campaign.json) | New Google Sheet row → contact → campaign |
+| [hot-reply-to-slack](https://github.com/owen-alderson/outreach-desk/blob/main/n8n/workflows/hot-reply-to-slack.json) | Interested / meeting / referral reply → Slack message |
+| [won-to-hubspot](https://github.com/owen-alderson/outreach-desk/blob/main/n8n/workflows/won-to-hubspot.json) | Contact moved to *won* → HubSpot contact |
 
 ## API
 
