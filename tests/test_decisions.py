@@ -23,6 +23,37 @@ def decider(**kw):
     return Decider(client=FakeSystemOne(**kw), backend="jev-test")
 
 
+def adapter_decider(**raw):
+    """A Decider on the real system-one-adapter, fed this raw model output (question -> probabilities)."""
+    import json
+
+    from system_one_adapter import SystemOneAdapterClient
+    from system_one_adapter.providers import ProviderResult
+
+    class Canned:
+        model_name = "canned"
+
+        def request(self, messages, *, schema, structured):
+            asked = schema["$defs"]["TypeSafeAnswers"]["properties"]
+            answers = {name: raw.get(name, 0.05) for name in asked}  # unlisted yes/no questions: 5%
+            return ProviderResult(text=json.dumps({"answers": answers}), input_tokens=0, output_tokens=0)
+
+        def translate_error(self, error):
+            return error
+
+    client = SystemOneAdapterClient(structured_outputs=True, llm_answer_mode="probabilities",
+                                    normalize_probabilities=True, model=Canned())
+    return Decider(client=client, backend="adapter-test")
+
+
+def levels(*ps):
+    return {str(i): p for i, p in enumerate(ps)}
+
+
+SENIORITY = list(FIT_QUESTIONS["seniority"].criteria)
+CAMPAIGN = Campaign(name="c", goal="g", sender_name="s")
+
+
 def test_backend_is_jev_with_key(monkeypatch):
     monkeypatch.setenv("TYPESAFE_API_KEY", "k")
     assert Decider().backend == "jev"
@@ -76,6 +107,14 @@ def test_guard_flags_bad_tone():
     assert result.flags == ["Tone doesn't fit"]
 
 
+def test_guard_flags_a_tone_check_with_no_answer():
+    assert adapter_decider(tone=levels(0, 0, 0)).guard(CLEAN, CONTACT, "Warm").flags == ["The tone check gave no answer"]
+
+
+def test_guard_still_flags_a_split_tone_answer_as_off():
+    assert adapter_decider(tone=levels(0.5, 0.2, 0.3)).guard(CLEAN, CONTACT, "Warm").flags == ["Tone doesn't fit"]
+
+
 def test_guard_catches_banned_phrase_deterministically():
     bad = Draft("Hi", "I hope this email finds you well. Let's touch base.")
     result = decider().guard(bad, CONTACT, "Professional")
@@ -107,6 +146,27 @@ def test_lead_fit_normalises_score():
     assert seniority == "senior"
 
 
+def test_lead_fit_drops_an_all_zero_answer():
+    """Claude Haiku can give every option 0; the adapter then answers option #1 / the middle level anyway."""
+    d = adapter_decider(fit=levels(0, 0, 0, 0), seniority=dict.fromkeys(SENIORITY, 0.0))
+    fit, seniority, verdict = d.lead_fit(CONTACT, CAMPAIGN)
+    assert (fit, seniority) == (None, "unknown")
+    assert verdict.answers["seniority"] == {"choice": None, "confidence": 0.0}
+
+
+def test_lead_fit_keeps_a_spread_out_answer():
+    """A real but split answer has zero confidence from the adapter too; it's still an answer."""
+    d = adapter_decider(fit=levels(0.6, 0, 0, 0.4), seniority={**dict.fromkeys(SENIORITY, 0.0), "senior": 1.0})
+    fit, seniority, _ = d.lead_fit(CONTACT, CAMPAIGN)
+    assert fit == pytest.approx(0.4) and seniority == "senior"
+
+
+def test_lead_fit_keeps_an_answer_whose_probabilities_add_up_to_more_than_one():
+    d = adapter_decider(fit=levels(0, 0, 1, 1), seniority={**dict.fromkeys(SENIORITY, 0.0), "senior": 1.0, "executive": 1.0})
+    fit, seniority, _ = d.lead_fit(CONTACT, CAMPAIGN)
+    assert fit == pytest.approx(2.5 / 3) and seniority in ("senior", "executive")
+
+
 def test_lead_fit_uses_target_or_goal():
     d = decider()
     d.lead_fit(CONTACT, Campaign(name="c", goal="Book a call", sender_name="s"))
@@ -117,6 +177,11 @@ def test_triage_returns_label_and_confidence():
     label, conf, verdict = decider(answers={"label": choice("meeting_request", 0.83)}).triage("Tuesday at 3 works", "orig")
     assert (label, conf) == ("meeting_request", 0.83)
     assert verdict.answers["label"]["choice"] == "meeting_request"
+
+
+def test_triage_has_no_label_for_an_all_zero_answer():
+    label, conf, _ = adapter_decider(label=dict.fromkeys(REPLY_LABELS, 0.0)).triage("ok", "orig")
+    assert (label, conf) == (None, 0.0)
 
 
 def test_triage_sends_reply_and_original():
