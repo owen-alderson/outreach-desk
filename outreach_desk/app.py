@@ -242,11 +242,15 @@ def create_app(
 
     @app.post("/contacts/import")
     async def import_contacts(file: UploadFile, s: Session = Depends(session)):
-        """CSV with a header row: name,email[,role,company,facts]. Bad or duplicate rows are skipped."""
+        """CSV with a header row: name,email[,role,company,facts]. Bad, duplicate or misaligned rows are skipped."""
         text = (await file.read()).decode("utf-8-sig", "replace")
         added = skipped = 0
         seen = set(s.exec(select(Contact.email)).all())
         for row in csv.DictReader(io.StringIO(text)):
+            extra = row.pop(None, None) or []  # fields past the header, e.g. from an unquoted comma
+            if any(v.strip() for v in extra):
+                skipped += 1  # the columns no longer line up, so don't guess which value is which
+                continue
             row = {(k or "").strip().lower(): (v or "").strip() for k, v in row.items()}
             try:
                 email = clean_email(row.get("email", ""))
