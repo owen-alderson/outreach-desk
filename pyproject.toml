@@ -38,6 +38,8 @@ outreach-desk = "outreach_desk.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/owen-alderson/outreach-desk"
+Source = "https://github.com/owen-alderson/outreach-desk"
+Issues = "https://github.com/owen-alderson/outreach-desk/issues"
 
 [tool.hatch.build.targets.sdist]
 exclude = ["n8n-node", "n8n", "docs", "tests"]
