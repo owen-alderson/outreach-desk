@@ -199,7 +199,8 @@ const draft: INodeProperties[] = [
 			{
 				name: 'Get Many',
 				value: 'getAll',
-				action: 'Get drafts waiting for review',
+				action: 'Get many drafts',
+				description: 'Drafts waiting for review',
 				routing: { request: { method: 'GET', url: '/api/drafts' } },
 			},
 			{
